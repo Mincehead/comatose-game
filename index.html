@@ -54,8 +54,27 @@ h1.glitch { font-size:clamp(42px,10vw,84px); letter-spacing:.2em; color:#7df9ff;
 #intro-text { max-width:640px; font-size:17px; line-height:1.9; color:#9db; white-space:pre-wrap; }
 
 </style>
-<script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+<script>
+// Engine loader: tries 3 CDNs in order, works on any phone (no modules/importmap)
+(function(){
+  var cdns = [
+    'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js',
+    'https://unpkg.com/three@0.147.0/build/three.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js'
+  ];
+  var i = 0;
+  window.__threeReady = new Promise(function(res, rej){
+    function tryNext(){
+      if (i >= cdns.length) return rej('all CDNs failed');
+      var s = document.createElement('script');
+      s.src = cdns[i++];
+      s.onload = function(){ res(); };
+      s.onerror = function(){ tryNext(); };
+      document.head.appendChild(s);
+    }
+    tryNext();
+  });
+})();
 </script>
 </head>
 <body>
@@ -109,8 +128,8 @@ h1.glitch { font-size:clamp(42px,10vw,84px); letter-spacing:.2em; color:#7df9ff;
     </div>
   </div>
 </div>
-<script type="module">
-import * as THREE from 'three';
+<script>
+window.__threeReady.then(function(){
 
 // ===== js/core/audio.js =====
 // CHUNK: AUDIO — procedural WebAudio synth, no asset files needed.
@@ -800,6 +819,9 @@ function completeLevel() {
   ui.screen('level-complete');
 }
 
+}).catch(function(e){
+  alert('Engine failed to load - check your internet and retry. (' + e + ')');
+});
 </script>
 </body>
 </html>
