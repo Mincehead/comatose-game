@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>COMATOSE — 2065</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Segoe UI',system-ui,sans-serif; color:#cfe; touch-action:none; }
+#game-container, #game-container canvas { position:fixed; inset:0; }
+#ui { position:fixed; inset:0; pointer-events:none; z-index:10; }
+.hidden { display:none !important; }
+
+/* Screens */
+.screen { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; background:rgba(0,5,10,.92); pointer-events:all; text-align:center; padding:24px; }
+h1.glitch { font-size:clamp(42px,10vw,84px); letter-spacing:.2em; color:#7df9ff; text-shadow:0 0 20px #0ff,0 0 60px #08f; animation:flicker 4s infinite; }
+@keyframes flicker { 0%,94%,100%{opacity:1} 95%{opacity:.4} 96%{opacity:1} 97%{opacity:.2} }
+.subtitle { color:#8ab; font-size:16px; }
+.red { color:#ff2244; font-size:40px; text-shadow:0 0 30px #f00; }
+.btn { pointer-events:all; background:transparent; border:2px solid #7df9ff; color:#7df9ff; padding:16px 48px; font-size:20px; letter-spacing:.15em; border-radius:6px; cursor:pointer; transition:.2s; box-shadow:0 0 15px rgba(125,249,255,.3), inset 0 0 15px rgba(125,249,255,.1); }
+.btn:active { background:#7df9ff; color:#000; transform:scale(.96); }
+.btn.small { padding:8px 24px; font-size:14px; }
+.hint { color:#567; font-size:13px; }
+
+/* HUD */
+#hud { position:absolute; inset:0; }
+#health-bar { position:absolute; top:14px; left:14px; width:180px; height:14px; border:1px solid #7df9ff; border-radius:3px; background:rgba(0,0,0,.6); }
+#health-fill { height:100%; width:100%; background:linear-gradient(90deg,#0f8,#7df9ff); transition:width .3s; box-shadow:0 0 10px #0f8; }
+#level-title { position:absolute; top:14px; left:50%; transform:translateX(-50%); font-size:13px; letter-spacing:.2em; color:#8ab; text-transform:uppercase; }
+#objective { position:absolute; top:34px; left:50%; transform:translateX(-50%); font-size:12px; color:#7df9ff; opacity:.85; }
+#treasure-count { position:absolute; top:12px; right:14px; font-size:16px; }
+
+/* Dialog */
+#dialog { position:absolute; bottom:120px; left:50%; transform:translateX(-50%); width:min(90%,560px); background:rgba(0,10,20,.85); border:1px solid #2af; border-radius:8px; padding:16px 20px; font-size:15px; line-height:1.5; color:#cfe; animation:slideUp .4s; }
+@keyframes slideUp { from{opacity:0; transform:translate(-50%,20px)} to{opacity:1; transform:translate(-50%,0)} }
+#interact-prompt { position:absolute; bottom:200px; left:50%; transform:translateX(-50%); color:#ff0; font-size:14px; letter-spacing:.1em; animation:pulse 1s infinite; }
+@keyframes pulse { 50%{opacity:.4} }
+
+/* Scare */
+#scare-flash { position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; display:flex; align-items:center; justify-content:center; font-size:120px; }
+#scare-flash.active { animation:scareAnim .9s ease-out; }
+@keyframes scareAnim { 0%{opacity:0} 10%{opacity:1} 80%{opacity:1} 100%{opacity:0} }
+#vignette { position:absolute; inset:0; box-shadow:inset 0 0 120px rgba(0,0,0,.9); }
+#vignette.danger { animation:dangerPulse 1s infinite; }
+@keyframes dangerPulse { 50%{box-shadow:inset 0 0 160px rgba(255,0,20,.55);} }
+
+/* Touch controls */
+#touch-controls { position:absolute; inset:0; pointer-events:none; }
+#joystick { position:absolute; bottom:30px; left:30px; width:120px; height:120px; border:2px solid rgba(125,249,255,.4); border-radius:50%; background:rgba(125,249,255,.06); pointer-events:all; }
+#joystick-knob { position:absolute; top:50%; left:50%; width:50px; height:50px; margin:-25px; border-radius:50%; background:rgba(125,249,255,.45); box-shadow:0 0 12px #0ff; }
+#action-buttons { position:absolute; bottom:36px; right:26px; display:flex; gap:14px; pointer-events:all; }
+.abtn { width:64px; height:64px; border-radius:50%; border:2px solid rgba(125,249,255,.5); background:rgba(0,20,40,.6); font-size:26px; }
+.abtn:active { background:rgba(125,249,255,.5); }
+#intro-text { max-width:640px; font-size:17px; line-height:1.9; color:#9db; white-space:pre-wrap; }
+
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="game-container"></div>
+
+<!-- UI Overlay -->
+<div id="ui">
+  <div id="hud" class="hidden">
+    <div id="health-bar"><div id="health-fill"></div></div>
+    <div id="level-title"></div>
+    <div id="objective"></div>
+    <div id="treasure-count">💎 0/3</div>
+  </div>
+
+  <div id="menu" class="screen">
+    <h1 class="glitch">COMATOSE</h1>
+    <p class="subtitle">You slept 20 years. The world didn't wait.</p>
+    <button id="btn-start" class="btn">WAKE UP</button>
+    <button id="btn-continue" class="btn hidden">CONTINUE</button>
+    <p class="hint">Best with sound ON 🔊</p>
+  </div>
+
+  <div id="intro" class="screen hidden">
+    <div id="intro-text"></div>
+    <button id="btn-skip-intro" class="btn small">SKIP</button>
+  </div>
+
+  <div id="level-complete" class="screen hidden">
+    <h2 id="lc-title">LEVEL COMPLETE</h2>
+    <p id="lc-stats"></p>
+    <button id="btn-next-level" class="btn">DESCEND DEEPER</button>
+  </div>
+
+  <div id="game-over" class="screen hidden">
+    <h2 class="red">FLATLINED</h2>
+    <p id="death-msg"></p>
+    <button id="btn-retry" class="btn">REVIVE</button>
+  </div>
+
+  <div id="dialog" class="hidden"></div>
+  <div id="interact-prompt" class="hidden">TAP TO INTERACT</div>
+  <div id="scare-flash"></div>
+  <div id="vignette"></div>
+
+  <!-- Mobile controls -->
+  <div id="touch-controls" class="hidden">
+    <div id="joystick"><div id="joystick-knob"></div></div>
+    <div id="action-buttons">
+      <button id="btn-attack" class="abtn">⚔️</button>
+      <button id="btn-interact" class="abtn">🔍</button>
+    </div>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+
+// ===== js/core/audio.js =====
+// CHUNK: AUDIO — procedural WebAudio synth, no asset files needed.
+class AudioSys {
+  constructor() { this.ctx = null; this.droneNodes = null; }
+  ensure() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+  beep(freq = 440, dur = 0.1, type = 'square', vol = 0.15) {
+    this.ensure();
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+    o.connect(g).connect(this.ctx.destination);
+    o.start(); o.stop(this.ctx.currentTime + dur);
+  }
+  attack() { this.beep(180, 0.08, 'sawtooth', 0.2); }
+  hit() { this.beep(90, 0.15, 'sawtooth', 0.25); }
+  treasure() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.beep(f, 0.2, 'sine', 0.15), i * 90)); }
+  unlock() { [220, 330, 440].forEach((f, i) => setTimeout(() => this.beep(f, 0.15, 'triangle', 0.15), i * 100)); }
+  hurt() { this.beep(70, 0.3, 'sawtooth', 0.3); }
+  scare() {
+    this.ensure();
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(1200, this.ctx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.9);
+    g.gain.setValueAtTime(0.4, this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 1);
+    o.connect(g).connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + 1);
+  }
+  startDrone() {
+    this.ensure(); this.stopDrone();
+    const o1 = this.ctx.createOscillator(), o2 = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o1.type = 'sine'; o1.frequency.value = 55;
+    o2.type = 'sine'; o2.frequency.value = 55.7; // beating = unease
+    g.gain.value = 0.06;
+    o1.connect(g); o2.connect(g); g.connect(this.ctx.destination);
+    o1.start(); o2.start();
+    this.droneNodes = [o1, o2, g];
+  }
+  stopDrone() { if (this.droneNodes) { this.droneNodes.forEach(n => { try { n.stop ? n.stop() : n.disconnect(); } catch (e) {} }); this.droneNodes = null; } }
+}
+
+// ===== js/core/save.js =====
+// CHUNK: SAVE — localStorage persistence.
+const Save = {
+  key: 'comatose_save',
+  load() { try { return JSON.parse(localStorage.getItem(this.key)); } catch (e) { return null; } },
+  write(data) { localStorage.setItem(this.key, JSON.stringify(data)); },
+  clear() { localStorage.removeItem(this.key); }
+};
+
+// ===== js/core/input.js =====
+// CHUNK: INPUT — unified touch joystick + keyboard. Other systems read `input.move`.
+class Input {
+  constructor() {
+    this.move = { x: 0, z: 0 };
+    this.attackPressed = false;
+    this.interactPressed = false;
+    this.keys = {};
+
+    addEventListener('keydown', e => {
+      this.keys[e.code] = true;
+      if (e.code === 'Space') this.attackPressed = true;
+      if (e.code === 'KeyE') this.interactPressed = true;
+    });
+    addEventListener('keyup', e => this.keys[e.code] = false);
+
+    // Touch joystick
+    const joy = document.getElementById('joystick');
+    const knob = document.getElementById('joystick-knob');
+    let joyId = null, cx = 0, cy = 0;
+    joy.addEventListener('touchstart', e => {
+      const t = e.changedTouches[0]; joyId = t.identifier;
+      const r = joy.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+    });
+    addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) if (t.identifier === joyId) {
+        const dx = t.clientX - cx, dy = t.clientY - cy;
+        const d = Math.min(Math.hypot(dx, dy), 45), a = Math.atan2(dy, dx);
+        this.move.x = Math.cos(a) * (d / 45);
+        this.move.z = Math.sin(a) * (d / 45);
+        knob.style.transform = `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px)`;
+      }
+    }, { passive: true });
+    addEventListener('touchend', e => {
+      for (const t of e.changedTouches) if (t.identifier === joyId) {
+        joyId = null; this.move.x = this.move.z = 0; knob.style.transform = '';
+      }
+    });
+
+    document.getElementById('btn-attack').addEventListener('touchstart', e => { e.preventDefault(); this.attackPressed = true; });
+    document.getElementById('btn-interact').addEventListener('touchstart', e => { e.preventDefault(); this.interactPressed = true; });
+  }
+  poll() {
+    // keyboard fallback
+    const k = this.keys;
+    if (k['KeyW'] || k['ArrowUp']) this.move.z = -1;
+    else if (k['KeyS'] || k['ArrowDown']) this.move.z = 1;
+    if (k['KeyA'] || k['ArrowLeft']) this.move.x = -1;
+    else if (k['KeyD'] || k['ArrowRight']) this.move.x = 1;
+  }
+  consumeAttack() { const v = this.attackPressed; this.attackPressed = false; return v; }
+  consumeInteract() { const v = this.interactPressed; this.interactPressed = false; return v; }
+}
+
+// ===== js/core/engine.js =====
+// CHUNK: CORE ENGINE — renderer, scene, loop. Swap graphics settings here only.
+
+class Engine {
+  constructor(container) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x020408, 0.045);
+    this.camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 200);
+
+    this.clock = new THREE.Clock();
+    this.updatables = [];
+
+    addEventListener('resize', () => {
+      this.camera.aspect = innerWidth / innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(innerWidth, innerHeight);
+    });
+  }
+  register(obj) { this.updatables.push(obj); }
+  clearLevel() {
+    this.updatables.length = 0;
+    while (this.scene.children.length) this.scene.remove(this.scene.children[0]);
+  }
+  start() {
+    const loop = () => {
+      requestAnimationFrame(loop);
+      const dt = Math.min(this.clock.getDelta(), 0.05);
+      for (const u of this.updatables) u.update && u.update(dt);
+      this.renderer.render(this.scene, this.camera);
+    };
+    loop();
+  }
+}
+
+// ===== js/systems/ui.js =====
+// CHUNK: UI — HUD + dialog glue. Pure DOM, no game logic.
+class UI {
+  constructor() {
+    this.el = id => document.getElementById(id);
+    this.dialogQueue = []; this.dialogTimer = null;
+  }
+  showHUD(levelName, objective) {
+    this.el('hud').classList.remove('hidden');
+    this.el('touch-controls').classList.remove('hidden');
+    this.el('level-title').textContent = levelName;
+    this.el('objective').textContent = objective;
+  }
+  hideHUD() { this.el('hud').classList.add('hidden'); this.el('touch-controls').classList.add('hidden'); }
+  setHealth(hp, max) { this.el('health-fill').style.width = (hp / max * 100) + '%'; }
+  setTreasure(n, total) { this.el('treasure-count').textContent = `💎 ${n}/${total}`; }
+  setObjective(t) { this.el('objective').textContent = t; }
+  showDialog(lines) {
+    this.dialogQueue.push(...lines);
+    if (!this.dialogTimer) this._nextDialog();
+  }
+  _nextDialog() {
+    const d = this.el('dialog');
+    if (!this.dialogQueue.length) { d.classList.add('hidden'); this.dialogTimer = null; return; }
+    d.textContent = this.dialogQueue.shift();
+    d.classList.remove('hidden');
+    this.dialogTimer = setTimeout(() => this._nextDialog(), 3400);
+  }
+  screen(id) {
+    ['menu', 'intro', 'level-complete', 'game-over'].forEach(s => this.el(s).classList.add('hidden'));
+    if (id) this.el(id).classList.remove('hidden');
+  }
+}
+
+// ===== js/systems/player.js =====
+// CHUNK: PLAYER — movement, health, camera follow.
+
+class Player {
+  constructor(scene, camera, input, audio) {
+    this.camera = camera; this.input = input; this.audio = audio;
+    this.hp = 100; this.maxHp = 100; this.speed = 5; this.radius = 0.45;
+    this.attackCooldown = 0; this.iframes = 0;
+
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.35, 0.9, 4, 12),
+      new THREE.MeshStandardMaterial({ color: 0x226688, emissive: 0x00cfff, emissiveIntensity: 0.25, roughness: 0.3, metalness: 0.7 })
+    );
+    body.position.y = 0.95; body.castShadow = true;
+    // visor
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0x7df9ff }));
+    visor.position.set(0, 1.55, 0.28);
+    // flashlight
+    this.light = new THREE.SpotLight(0xbfefff, 6, 18, 0.5, 0.4);
+    this.light.position.set(0, 1.6, 0);
+    this.lightTarget = new THREE.Object3D(); this.lightTarget.position.set(0, 1, 3);
+    this.light.target = this.lightTarget;
+
+    this.mesh = new THREE.Group();
+    this.mesh.add(body, visor, this.light, this.lightTarget);
+    scene.add(this.mesh);
+    this.colliders = [];
+  }
+  place(x, z) { this.mesh.position.set(x, 0, z); }
+  takeDamage(n) {
+    if (this.iframes > 0) return;
+    this.hp = Math.max(0, this.hp - n); this.iframes = 0.8;
+    this.audio.hurt();
+    document.getElementById('vignette').classList.add('danger');
+    setTimeout(() => document.getElementById('vignette').classList.remove('danger'), 1200);
+  }
+  update(dt, walls) {
+    this.attackCooldown -= dt; this.iframes -= dt;
+    this.input.poll();
+    const m = this.input.move, len = Math.hypot(m.x, m.z);
+    if (len > 0.15) {
+      const nx = m.x / (len || 1), nz = m.z / (len || 1);
+      const p = this.mesh.position;
+      const nxPos = p.x + nx * this.speed * dt, nzPos = p.z + nz * this.speed * dt;
+      if (!this.hitWall(nxPos, p.z, walls)) p.x = nxPos;
+      if (!this.hitWall(p.x, nzPos, walls)) p.z = nzPos;
+      this.mesh.rotation.y = Math.atan2(nx, nz);
+    }
+    // camera follow (slightly behind/above)
+    const p = this.mesh.position;
+    this.camera.position.lerp(new THREE.Vector3(p.x, 6.5, p.z - 7), 0.08);
+    this.camera.lookAt(p.x, 1, p.z + 2);
+  }
+  hitWall(x, z, walls) {
+    for (const w of walls) {
+      if (Math.abs(x - w.x) < w.hw + this.radius && Math.abs(z - w.z) < w.hd + this.radius) return true;
+    }
+    return false;
+  }
+  canAttack() { return this.attackCooldown <= 0; }
+  didAttack() { this.attackCooldown = 0.5; this.audio.attack(); }
+}
+
+// ===== js/systems/enemy.js =====
+// CHUNK: ENEMIES — "Hollows", corrupted med-drones. Chase + melee.
+
+class Enemy {
+  constructor(scene, x, z, opts = {}) {
+    this.hp = opts.hp ?? 30; this.speed = opts.speed ?? 2.6; this.dmg = opts.dmg ?? 12;
+    this.dead = false; this.hitFlash = 0;
+    const mat = new THREE.MeshStandardMaterial({ color: 0x330011, emissive: 0xff0022, emissiveIntensity: 0.6, roughness: 0.4, metalness: 0.8 });
+    this.body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), mat);
+    this.body.position.y = 0.8; this.body.castShadow = true;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.12), new THREE.MeshBasicMaterial({ color: 0xff3344 }));
+    eye.position.set(0, 0.9, 0.45);
+    this.mesh = new THREE.Group();
+    this.mesh.add(this.body, eye);
+    this.mesh.position.set(x, 0, z);
+    scene.add(this.mesh);
+    this.scene = scene;
+    this.glow = new THREE.PointLight(0xff0022, 2, 6);
+    this.mesh.add(this.glow);
+  }
+  update(dt, player, audio) {
+    if (this.dead) return;
+    this.hitFlash -= dt;
+    this.body.material.emissiveIntensity = this.hitFlash > 0 ? 3 : 0.6;
+    this.body.rotation.y += dt * 2; this.body.rotation.x += dt;
+    const p = player.mesh.position, m = this.mesh.position;
+    const dx = p.x - m.x, dz = p.z - m.z, dist = Math.hypot(dx, dz);
+    if (dist < 14 && dist > 1.0) { // aggro range
+      m.x += (dx / dist) * this.speed * dt;
+      m.z += (dz / dist) * this.speed * dt;
+    }
+    if (dist <= 1.2) player.takeDamage(this.dmg);
+    // player attack
+    if (dist <= 2.0 && player.input.consumeAttack() && player.canAttack()) {
+      player.didAttack();
+      this.hp -= 15; this.hitFlash = 0.15; audio.hit();
+      if (this.hp <= 0) this.die();
+    }
+  }
+  die() {
+    this.dead = true;
+    this.scene.remove(this.mesh);
+  }
+}
+
+// ===== js/systems/interactables.js =====
+// CHUNK: INTERACTABLES — treasures, traps, puzzles, lore terminals, exit gate.
+// Each type is a small self-contained class: tweak one without touching others.
+
+class Treasure {
+  constructor(scene, x, z, name, cb) {
+    this.done = false;
+    this.mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.4),
+      new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0xffaa00, emissiveIntensity: 0.9, metalness: 1, roughness: 0.1 }));
+    this.mesh.position.set(x, 0.8, z);
+    const l = new THREE.PointLight(0xffcc44, 2, 5); this.mesh.add(l);
+    scene.add(this.mesh);
+    this.cb = cb; this.name = name;
+  }
+  update(dt, player, audio) {
+    if (this.done) return;
+    this.mesh.rotation.y += dt * 2;
+    this.mesh.position.y = 0.8 + Math.sin(performance.now() / 400) * 0.15;
+    if (this.mesh.position.distanceTo(player.mesh.position) < 1.3) {
+      this.done = true; this.mesh.visible = false;
+      audio.treasure(); this.cb(this.name);
+    }
+  }
+}
+
+class Trap {
+  constructor(scene, x, z, cb) {
+    this.cool = 0;
+    this.mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.06, 6),
+      new THREE.MeshStandardMaterial({ color: 0x1a1a22, emissive: 0xff2200, emissiveIntensity: 0.25, metalness: 0.8 }));
+    this.mesh.position.set(x, 0.03, z);
+    scene.add(this.mesh);
+  }
+  update(dt, player, audio) {
+    this.cool -= dt;
+    this.mesh.material.emissiveIntensity = 0.15 + Math.abs(Math.sin(performance.now() / 600)) * 0.3;
+    const d = this.mesh.position.distanceTo(player.mesh.position);
+    if (d < 0.9 && this.cool <= 0) {
+      this.cool = 1.5; player.takeDamage(18); audio.hit();
+      this.mesh.material.emissiveIntensity = 2;
+    }
+  }
+}
+
+class ScareTrigger {
+  constructor(scene, x, z, opts, audio) {
+    this.x = x; this.z = z; this.fired = false; this.opts = opts; this.audio = audio;
+  }
+  update(dt, player) {
+    if (this.fired) return;
+    const p = player.mesh.position;
+    if (Math.hypot(p.x - this.x, p.z - this.z) < 2.2) {
+      this.fired = true;
+      const flash = document.getElementById('scare-flash');
+      flash.textContent = this.opts.face || '👁️';
+      flash.classList.remove('active'); void flash.offsetWidth; flash.classList.add('active');
+      this.audio.scare();
+      if (this.opts.damage) player.takeDamage(this.opts.damage);
+    }
+  }
+}
+
+class Terminal {
+  // lore / dialog point — tap interact near it
+  constructor(scene, x, z, lines, onDone) {
+    this.x = x; this.z = z; this.lines = lines; this.read = false; this.onDone = onDone;
+    this.mesh = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.4, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0x111122, emissive: 0x2266ff, emissiveIntensity: 0.8 }));
+    this.mesh.position.set(x, 0.7, z);
+    scene.add(this.mesh);
+  }
+  near(player) { const p = player.mesh.position; return Math.hypot(p.x - this.x, p.z - this.z) < 1.8; }
+  update(dt, player, input, ui, audio) {
+    this.mesh.rotation.y += dt * 0.5;
+    if (this.near(player) && input.consumeInteract()) {
+      audio.unlock();
+      ui.showDialog(this.lines);
+      if (!this.read) { this.read = true; this.onDone && this.onDone(); }
+    }
+  }
+}
+
+class SwitchPuzzle {
+  // N switches must ALL be ON to unlock the exit. Classic.
+  constructor(scene, positions, onSolved, ui, audio) {
+    this.switches = positions.map(([x, z]) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.5),
+        new THREE.MeshStandardMaterial({ color: 0x222233, emissive: 0xff3300, emissiveIntensity: 0.8 }));
+      mesh.position.set(x, 0.5, z);
+      scene.add(mesh);
+      return { x, z, on: false, mesh };
+    });
+    this.solved = false; this.onSolved = onSolved; this.ui = ui; this.audio = audio;
+  }
+  update(dt, player, input) {
+    if (this.solved) return;
+    for (const s of this.switches) {
+      const p = player.mesh.position;
+      if (Math.hypot(p.x - s.x, p.z - s.z) < 1.5 && input.consumeInteract()) {
+        s.on = !s.on;
+        s.mesh.material.emissive.set(s.on ? 0x00ff88 : 0xff3300);
+        this.audio.beep(s.on ? 660 : 220, 0.15, 'triangle', 0.2);
+        if (this.switches.every(sw => sw.on)) {
+          this.solved = true; this.audio.unlock();
+          this.ui.showDialog(['⚡ POWER RESTORED. The exit gate hums to life...']);
+          this.onSolved();
+        }
+      }
+    }
+  }
+}
+
+class ExitGate {
+  constructor(scene, x, z) {
+    this.locked = true; this.reached = false;
+    this.frame = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.12, 8, 24),
+      new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xff2200, emissiveIntensity: 1, metalness: 0.9 }));
+    this.frame.position.set(x, 1.4, z);
+    this.light = new THREE.PointLight(0xff2200, 3, 8);
+    this.light.position.set(x, 1.5, z);
+    scene.add(this.frame, this.light);
+  }
+  unlock() {
+    this.locked = false;
+    this.frame.material.emissive.set(0x00ffaa);
+    this.light.color.set(0x00ffaa);
+  }
+  update(dt, player) {
+    this.frame.rotation.y += dt * (this.locked ? 0.2 : 1.2);
+    if (!this.locked && !this.reached) {
+      const p = player.mesh.position, f = this.frame.position;
+      if (Math.hypot(p.x - f.x, p.z - f.z) < 1.4) this.reached = true;
+    }
+  }
+}
+
+// ===== js/levels/data.js =====
+// CHUNK: LEVEL DATA — pure config. Add level 6 by appending an object. No engine code here.
+const STORY = `MERCY GENERAL HOSPITAL — SUBLEVEL C
+Year: 2045. You flatlined during routine surgery.
+
+Your body never died. It was... preserved.
+
+2065. Twenty years later, something has restarted your heart.
+
+The hospital above is silent. The city beyond is worse.
+
+Find the memory shards. Restore power. Get out.
+And if the lights flicker — don't look behind you.`;
+
+const LEVELS = [
+  {
+    name: 'LEVEL 1 — ICU WARD',
+    objective: 'Restore power: activate all 2 switches',
+    bounds: 14, fogColor: 0x030610, fogDensity: 0.05,
+    floorColor: 0x0a1016, wallColor: 0x16202c, trimColor: 0x004455, ambient: 0x223344,
+    walls: [[-5, -3, 1, 10], [5, 3, 1, 10], [0, 8, 8, 1]],
+    spawn: [0, -10],
+    switches: [[-8, -8], [8, 8]],
+    treasures: [[-10, 10, 'Rusty Keycard'], [10, -5, 'Old Photo']],
+    traps: [[0, 0], [-3, 5]],
+    scares: [[0, -6, { face: '💀' }]],
+    enemies: [],
+    exit: [0, 12],
+    terminals: [[3, -10, ['PATIENT LOG #4471: "Subject T.D. — coma day 7,305. Neural activity spiking. He\'s waking up. God help us all."']]]
+  },
+  {
+    name: 'LEVEL 2 — THE PHARMACY',
+    objective: 'Restore power: activate all 3 switches',
+    bounds: 16, fogColor: 0x040810, fogDensity: 0.055,
+    floorColor: 0x0b120e, wallColor: 0x18241c, trimColor: 0x005533, ambient: 0x1a3328,
+    walls: [[-6, 0, 1, 14], [6, -4, 1, 12], [0, 5, 10, 1], [-2, -8, 8, 1]],
+    spawn: [0, -13],
+    switches: [[-10, -10], [10, 10], [0, 12]],
+    treasures: [[12, -12, 'Med Kit Cache'], [-12, 8, 'Morphine Ledger']],
+    traps: [[-3, -3], [4, 2], [8, -8]],
+    scares: [[6, -9, { face: '👁️' }], [-10, 2, { face: '🩸' }]],
+    enemies: [[5, 5], [-8, -6]],
+    exit: [0, 14],
+    terminals: [[-12, -12, ['PHARMACY NOTE: "Day 7,000 post-collapse. The med-drones stopped taking orders. Now they harvest. Stay off the grid floor — the red plates are armed."']]]
+  },
+  {
+    name: 'LEVEL 3 — SURGICAL THEATRE',
+    objective: 'Restore power: activate all 3 switches',
+    bounds: 17, fogColor: 0x080408, fogDensity: 0.06,
+    floorColor: 0x120a10, wallColor: 0x241620, trimColor: 0x550033, ambient: 0x331a2a,
+    walls: [[0, 0, 1, 16], [-8, -6, 10, 1], [8, 6, 10, 1], [-6, 9, 1, 8], [6, -9, 1, 8]],
+    spawn: [0, -14],
+    switches: [[-12, -12], [12, 12], [-13, 13]],
+    treasures: [[13, -13, 'Surgeon\'s Scalpel'], [0, 8, 'Memory Shard I'], [-13, -2, 'Gold Watch']],
+    traps: [[-4, -6], [4, 4], [9, -4], [-9, 6]],
+    scares: [[0, -10, { face: '🫀' }], [10, 0, { face: '💀' }]],
+    enemies: [[-5, 0], [5, 8], [10, -10]],
+    exit: [0, 15],
+    terminals: [[12, -2, ['SURGICAL LOG: "Procedure failed. The patient\'s mind went somewhere we couldn\'t follow. Something else came back through the door we opened."']]]
+  },
+  {
+    name: 'LEVEL 4 — THE MORGUE',
+    objective: 'Restore power: activate all 4 switches',
+    bounds: 18, fogColor: 0x020208, fogDensity: 0.07,
+    floorColor: 0x0a0a12, wallColor: 0x141420, trimColor: 0x220055, ambient: 0x1a1a33,
+    walls: [[-7, -7, 1, 10], [7, 7, 1, 10], [-7, 7, 10, 1], [7, -7, 10, 1], [0, 0, 6, 1], [0, 0, 1, 6]],
+    spawn: [0, -15],
+    switches: [[-14, -14], [14, 14], [-14, 14], [14, -14]],
+    treasures: [[0, -8, 'Memory Shard II'], [-11, 0, 'Wedding Ring'], [11, 0, 'Access Chip']],
+    traps: [[-4, -12], [4, 12], [-12, 4], [12, -4], [0, 6]],
+    scares: [[-7, -12, { face: '👻' }], [7, 12, { face: '🩸' }], [0, 2, { face: '👁️', damage: 10 }]],
+    enemies: [[-10, -10], [10, 10], [0, 10], [-5, 12]],
+    exit: [0, 16],
+    terminals: [[-16, 0, ['MORGUE MANIFEST: "Drawer 13 is empty. It was never assigned. The attendants swear it opens itself at 3:33 AM. Two quit. One didn\'t get the chance."']]]
+  },
+  {
+    name: 'LEVEL 5 — ROOFTOP: DAYBREAK',
+    objective: 'Final escape: activate all 4 switches',
+    bounds: 20, fogColor: 0x0a0612, fogDensity: 0.035,
+    floorColor: 0x14101a, wallColor: 0x1c1826, trimColor: 0x440066, ambient: 0x2a2244,
+    walls: [[-8, 0, 1, 18], [8, 0, 1, 18], [0, -8, 14, 1], [-4, 8, 10, 1], [6, 12, 8, 1]],
+    spawn: [0, -16],
+    switches: [[-15, -15], [15, -15], [-15, 15], [15, 15]],
+    treasures: [[0, 0, 'Memory Shard III'], [-12, 8, 'The Truth File'], [12, -8, 'Vault Key']],
+    traps: [[-6, -12], [6, -12], [-12, -4], [12, -4], [0, 10], [-3, 4], [3, 4]],
+    scares: [[0, -13, { face: '💀' }], [-8, 12, { face: '👁️' }], [8, 12, { face: '🫀' }]],
+    enemies: [[-12, 0, { hp: 50 }], [12, 0, { hp: 50 }], [0, 8], [-6, 14], [6, 14], [0, -5, { hp: 80, speed: 3.2, dmg: 18 }]],
+    exit: [0, 18],
+    terminals: [[-16, -8, ['FINAL LOG: "If you\'re reading this, you made it to the roof. The coma wasn\'t an accident. You volunteered. The experiment worked — you\'re the only mind that survived the transfer. Welcome to 2065, Patient Zero."']],
+      [16, 8, ['You step toward the rising sun. The city below is overgrown, silent, beautiful. Your old life is gone. But the treasures you carry — keycards, shards, the Truth File — are proof you existed. And somewhere below, something still whispers your name...']]]
+  }
+];
+
+// ===== js/levels/builder.js =====
+// CHUNK: LEVEL BUILDER — turns a level config (data) into a live 3D level.
+// To add/change a level you ONLY edit levels/data.js, not this file.
+
+function buildLevel(engine, cfg, hooks) {
+  const scene = engine.scene;
+  scene.fog = new THREE.FogExp2(cfg.fogColor ?? 0x020408, cfg.fogDensity ?? 0.045);
+
+  // Lighting
+  scene.add(new THREE.AmbientLight(cfg.ambient ?? 0x112233, 0.7));
+  const dir = new THREE.DirectionalLight(0x6688aa, 0.5);
+  dir.position.set(5, 12, 3); dir.castShadow = true;
+  scene.add(dir);
+
+  // Floor
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshStandardMaterial({ color: cfg.floorColor ?? 0x0a0f14, roughness: 0.6, metalness: 0.4 })
+  );
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+  scene.add(floor);
+  const grid = new THREE.GridHelper(80, 40, cfg.gridColor ?? 0x0a3a4a, 0x061218);
+  grid.position.y = 0.01; scene.add(grid);
+
+  // Walls (AABB colliders)
+  const walls = [];
+  const wallMat = new THREE.MeshStandardMaterial({ color: cfg.wallColor ?? 0x141c26, roughness: 0.35, metalness: 0.7, emissive: cfg.trimColor ?? 0x003344, emissiveIntensity: 0.3 });
+  const addWall = (x, z, w, d, h = 3) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+    walls.push({ x, z, hw: w / 2, hd: d / 2 });
+  };
+  const B = cfg.bounds ?? 18; // perimeter
+  addWall(0, -B, B * 2 + 2, 1); addWall(0, B, B * 2 + 2, 1);
+  addWall(-B, 0, 1, B * 2 + 2); addWall(B, 0, 1, B * 2 + 2);
+  for (const [x, z, w, d] of cfg.walls ?? []) addWall(x, z, w, d);
+
+  // Entities from config
+  const entities = [];
+  const treasures = (cfg.treasures ?? []).map(([x, z, name]) => {
+    const t = new Treasure(scene, x, z, name, hooks.onTreasure);
+    entities.push(t); return t;
+  });
+  for (const [x, z] of cfg.traps ?? []) entities.push(new Trap(scene, x, z));
+  for (const s of cfg.scares ?? []) entities.push(new ScareTrigger(scene, s[0], s[1], s[2] ?? {}, hooks.audio));
+  const enemies = (cfg.enemies ?? []).map(([x, z, opts]) => {
+    const e = new Enemy(scene, x, z, opts); entities.push(e); return e;
+  });
+  for (const [x, z, lines] of cfg.terminals ?? []) entities.push(new Terminal(scene, x, z, lines));
+
+  const exit = new ExitGate(scene, cfg.exit[0], cfg.exit[1]);
+  entities.push(exit);
+  const puzzle = new SwitchPuzzle(scene, cfg.switches ?? [], () => { exit.unlock(); hooks.onUnlock(); }, hooks.ui, hooks.audio);
+  if ((cfg.switches ?? []).length) entities.push(puzzle); else exit.unlock();
+
+  return { walls, entities, exit, enemies, treasures };
+}
+
+// ===== js/main.js =====
+// CHUNK: MAIN — game state machine. Wires core + systems + levels together.
+
+const engine = new Engine(document.getElementById('game-container'));
+const input = new Input();
+const audio = new AudioSys();
+const ui = new UI();
+
+let state = 'menu'; // menu | intro | playing | complete | dead
+let levelIndex = 0;
+let level = null, player = null;
+let treasuresFound = 0, totalTreasures = 0;
+let allCollected = []; // persists across levels
+
+// ---- Boot ----
+engine.start();
+const saved = Save.load();
+if (saved) document.getElementById('btn-continue').classList.remove('hidden');
+
+document.getElementById('btn-start').onclick = () => { audio.ensure(); startGame(0, true); };
+document.getElementById('btn-continue').onclick = () => {
+  audio.ensure(); const s = Save.load();
+  allCollected = s?.collected ?? [];
+  startGame(s?.level ?? 0, false);
+};
+document.getElementById('btn-skip-intro').onclick = () => { if (state === 'intro') beginLevel(); };
+document.getElementById('btn-next-level').onclick = () => { levelIndex++; state = 'intro'; playIntro(); };
+document.getElementById('btn-retry').onclick = () => startGame(levelIndex, false);
+
+function startGame(idx, showIntro) {
+  levelIndex = idx; Save.clear();
+  if (showIntro) { state = 'intro'; playIntro(); } else { state = 'intro'; playIntro(); }
+}
+
+function playIntro() {
+  ui.screen('intro');
+  const el = document.getElementById('intro-text');
+  const text = levelIndex === 0 ? STORY : `— ${LEVELS[levelIndex].name} —\n\nGoing deeper. ${allCollected.length ? `You carry ${allCollected.length} relic(s) from below.` : ''}`;
+  el.textContent = '';
+  let i = 0;
+  const type = setInterval(() => {
+    if (state !== 'intro') { clearInterval(type); return; }
+    el.textContent = text.slice(0, ++i);
+    if (i % 3 === 0) audio.beep(800 + Math.random() * 400, 0.02, 'square', 0.02);
+    if (i >= text.length) { clearInterval(type); setTimeout(() => { if (state === 'intro') beginLevel(); }, 900); }
+  }, 28);
+  document.getElementById('btn-skip-intro').onclick = () => { clearInterval(type); if (state === 'intro') beginLevel(); };
+}
+
+function beginLevel() {
+  const cfg = LEVELS[levelIndex];
+  engine.clearLevel();
+  treasuresFound = 0; totalTreasures = (cfg.treasures ?? []).length;
+
+  level = buildLevel(engine, cfg, {
+    audio, ui,
+    onTreasure: (name) => {
+      treasuresFound++;
+      allCollected.push(name);
+      ui.setTreasure(treasuresFound, totalTreasures);
+      ui.showDialog([`💎 TREASURE FOUND: ${name}`]);
+    },
+    onUnlock: () => ui.setObjective('✅ EXIT UNLOCKED — reach the green gate'),
+  });
+
+  player = new Player(engine.scene, engine.camera, input, audio);
+  player.place(cfg.spawn[0], cfg.spawn[1]);
+
+  ui.screen(null);
+  ui.showHUD(cfg.name, cfg.objective);
+  ui.setTreasure(treasuresFound, totalTreasures);
+  ui.setHealth(100, 100);
+  audio.startDrone();
+  state = 'playing';
+
+  engine.register({ update: (dt) => gameTick(dt) });
+}
+
+function gameTick(dt) {
+  if (state !== 'playing') return;
+  player.update(dt, level.walls);
+  for (const e of level.entities) e.update && e.update(dt, player, audio, input, ui);
+  ui.setHealth(player.hp, player.maxHp);
+
+  if (player.hp <= 0) return die();
+  if (level.exit.reached) return completeLevel();
+}
+
+function die() {
+  state = 'dead'; audio.stopDrone(); audio.scare();
+  document.getElementById('death-msg').textContent = 'The Hollows drag you back to Drawer 13...';
+  ui.screen('game-over');
+}
+
+function completeLevel() {
+  state = 'complete'; audio.stopDrone(); audio.treasure();
+  Save.write({ level: levelIndex + 1, collected: allCollected });
+  if (levelIndex + 1 >= LEVELS.length) {
+    document.getElementById('lc-title').textContent = '🏆 YOU ESCAPED 2065';
+    document.getElementById('lc-stats').innerHTML =
+      `All 5 levels cleared!<br>Relics recovered: ${allCollected.length}<br><br>${allCollected.map(t => '💎 ' + t).join('<br>')}<br><br><em>The coma was the experiment. You were Patient Zero.</em>`;
+    document.getElementById('btn-next-level').textContent = 'PLAY AGAIN';
+    document.getElementById('btn-next-level').onclick = () => { Save.clear(); allCollected = []; levelIndex = 0; state = 'intro'; playIntro(); };
+  } else {
+    document.getElementById('lc-title').textContent = LEVELS[levelIndex].name + ' — CLEARED';
+    document.getElementById('lc-stats').textContent = `Treasures this level: ${treasuresFound}/${totalTreasures}`;
+    document.getElementById('btn-next-level').textContent = 'DESCEND DEEPER';
+    document.getElementById('btn-next-level').onclick = () => { levelIndex++; state = 'intro'; playIntro(); };
+  }
+  ui.screen('level-complete');
+}
+
+</script>
+</body>
+</html>
